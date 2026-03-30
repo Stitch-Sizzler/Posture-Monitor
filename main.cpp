@@ -5,6 +5,8 @@
 #include <arpa/inet.h>
 #include <unistd.h>
 #include <fcntl.h>
+#include <chrono>
+#include <thread>
 
 int main() {
     // Set the outbound socket to send data to Python
@@ -38,8 +40,9 @@ int main() {
     while (true) {
         cap.read(frame);
         if (frame.empty()) break;
-        
-        cv::flip(frame, frame, 1); 
+
+        cv::Mat small_frame;
+        cv::resize(frame, small_frame, cv::Size(854, 480));
 
         // Check for incoming messages from Python (non-blocking)
         char buffer[256];
@@ -55,7 +58,7 @@ int main() {
         }
 
         // Detect Face anf send to python
-        cv::cvtColor(frame, gray_frame, cv::COLOR_BGR2GRAY);
+        cv::cvtColor(small_frame, gray_frame, cv::COLOR_BGR2GRAY);
         std::vector<cv::Rect> faces;
         face_cascade.detectMultiScale(gray_frame, faces, 1.1, 4);
 
@@ -68,30 +71,30 @@ int main() {
                                   std::to_string(face.width) + "," + std::to_string(face.height);
             sendto(sock_out, payload.c_str(), payload.length(), 0, (struct sockaddr*)&py_addr, sizeof(py_addr));
             
-            // HUD
-            cv::line(frame, cv::Point(cX - 20, cY), cv::Point(cX + 20, cY), cv::Scalar(0, 255, 0), 2);
-            cv::line(frame, cv::Point(cX, cY - 20), cv::Point(cX, cY + 20), cv::Scalar(0, 255, 0), 2);
+            cv::line(small_frame, cv::Point(cX - 20, cY), cv::Point(cX + 20, cY), cv::Scalar(0, 255, 0), 2);
+            cv::line(small_frame, cv::Point(cX, cY - 20), cv::Point(cX, cY + 20), cv::Scalar(0, 255, 0), 2);
             
-            // Draw corners
-            int l = 30;
-            cv::line(frame, cv::Point(face.x, face.y), cv::Point(face.x + l, face.y), cv::Scalar(0, 255, 0), 3);
-            cv::line(frame, cv::Point(face.x, face.y), cv::Point(face.x, face.y + l), cv::Scalar(0, 255, 0), 3);
-            cv::line(frame, cv::Point(face.x + face.width, face.y), cv::Point(face.x + face.width - l, face.y), cv::Scalar(0, 255, 0), 3);
-            cv::line(frame, cv::Point(face.x + face.width, face.y), cv::Point(face.x + face.width, face.y + l), cv::Scalar(0, 255, 0), 3);
-            cv::line(frame, cv::Point(face.x, face.y + face.height), cv::Point(face.x + l, face.y + face.height), cv::Scalar(0, 255, 0), 3);
-            cv::line(frame, cv::Point(face.x, face.y + face.height), cv::Point(face.x, face.y + face.height - l), cv::Scalar(0, 255, 0), 3);
-            cv::line(frame, cv::Point(face.x + face.width, face.y + face.height), cv::Point(face.x + face.width - l, face.y + face.height), cv::Scalar(0, 255, 0), 3);
-            cv::line(frame, cv::Point(face.x + face.width, face.y + face.height), cv::Point(face.x + face.width, face.y + face.height - l), cv::Scalar(0, 255, 0), 3);
+            int l = 20;
+            cv::line(small_frame, cv::Point(face.x, face.y), cv::Point(face.x + l, face.y), cv::Scalar(0, 255, 0), 3);
+            cv::line(small_frame, cv::Point(face.x, face.y), cv::Point(face.x, face.y + l), cv::Scalar(0, 255, 0), 3);
+            cv::line(small_frame, cv::Point(face.x + face.width, face.y), cv::Point(face.x + face.width - l, face.y), cv::Scalar(0, 255, 0), 3);
+            cv::line(small_frame, cv::Point(face.x + face.width, face.y), cv::Point(face.x + face.width, face.y + l), cv::Scalar(0, 255, 0), 3);
+            cv::line(small_frame, cv::Point(face.x, face.y + face.height), cv::Point(face.x + l, face.y + face.height), cv::Scalar(0, 255, 0), 3);
+            cv::line(small_frame, cv::Point(face.x, face.y + face.height), cv::Point(face.x, face.y + face.height - l), cv::Scalar(0, 255, 0), 3);
+            cv::line(small_frame, cv::Point(face.x + face.width, face.y + face.height), cv::Point(face.x + face.width - l, face.y + face.height), cv::Scalar(0, 255, 0), 3);
+            cv::line(small_frame, cv::Point(face.x + face.width, face.y + face.height), cv::Point(face.x + face.width, face.y + face.height - l), cv::Scalar(0, 255, 0), 3);
         }
 
         // Draw text with color based on status (Green for Good, Red for Bad)
         cv::Scalar textColor = (current_status.find("Good") != std::string::npos) ? cv::Scalar(0, 255, 0) : cv::Scalar(0, 0, 255);
         
-        cv::putText(frame, "AI STATUS: " + current_status, cv::Point(20, 40), cv::FONT_HERSHEY_SIMPLEX, 0.8, textColor, 2);
-        cv::putText(frame, "CONFIDENCE: " + current_confidence, cv::Point(20, 80), cv::FONT_HERSHEY_SIMPLEX, 0.6, cv::Scalar(255, 255, 0), 2);
+        cv::putText(small_frame, "AI STATUS: " + current_status, cv::Point(20, 40), cv::FONT_HERSHEY_SIMPLEX, 0.8, textColor, 2);
+        cv::putText(small_frame, "CONFIDENCE: " + current_confidence, cv::Point(20, 80), cv::FONT_HERSHEY_SIMPLEX, 0.6, cv::Scalar(255, 255, 0), 2);
 
-        cv::imshow("Ergonomic AI Monitor", frame);
+        cv::imshow("Ergonomic AI Monitor", small_frame);
         if (cv::waitKey(10) == 'q') break;
+
+        std::this_thread::sleep_for(std::chrono::milliseconds(200));
     }
 
     close(sock_out);
